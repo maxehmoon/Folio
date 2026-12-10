@@ -6,6 +6,7 @@ import type { Database } from "@/lib/db/types";
 
 type DatabaseModule = typeof import("@/lib/db");
 type DashboardModule = typeof import("@/features/dashboard/queries");
+type ExpenseModule = typeof import("@/features/expenses/queries");
 type LedgerModule = typeof import("./ledger");
 type PaymentModule = typeof import("@/features/payments/queries");
 type SearchModule = typeof import("@/features/search/queries");
@@ -13,6 +14,7 @@ type CsvModule = typeof import("@/features/reports/csv");
 
 let databaseModule: DatabaseModule;
 let dashboardModule: DashboardModule;
+let expenseModule: ExpenseModule;
 let ledgerModule: LedgerModule;
 let paymentModule: PaymentModule;
 let searchModule: SearchModule;
@@ -20,6 +22,10 @@ let csvModule: CsvModule;
 let database: Kysely<Database>;
 
 const timestamp = "2026-07-01T09:00:00.000Z";
+
+vi.mock("@/lib/session", () => ({
+  requireBusiness: async () => ({ id: "business-1", currency: "GBP", timezone: "Europe/London" }),
+}));
 
 beforeAll(async () => {
   vi.stubEnv("DATABASE_URL", ":memory:");
@@ -32,9 +38,10 @@ beforeAll(async () => {
 
   databaseModule = await import("@/lib/db");
   await databaseModule.migrateDatabase();
-  [dashboardModule, ledgerModule, paymentModule, searchModule, csvModule] =
+  [dashboardModule, expenseModule, ledgerModule, paymentModule, searchModule, csvModule] =
     await Promise.all([
       import("@/features/dashboard/queries"),
+      import("@/features/expenses/queries"),
       import("./ledger"),
       import("@/features/payments/queries"),
       import("@/features/search/queries"),
@@ -350,5 +357,32 @@ describe("canonical financial entries", () => {
     expect(groups[0]?.results.map((result) => result.id)).toEqual([
       "customer-literal",
     ]);
+  });
+
+  it("shows future expenses in the list but excludes them from current spending", async () => {
+    const expense = await database.selectFrom("expenses").selectAll()
+      .where("id", "=", "expense-base").executeTakeFirstOrThrow();
+    await database.insertInto("expenses").values([
+      { ...expense, id: "expense-tomorrow", expense_date: "2026-07-04", category: "Supplies" },
+      { ...expense, id: "expense-next-year", expense_date: "2027-01-01", category: "Supplies" },
+    ]).execute();
+
+    // It is already 3 July in the business's timezone.
+    vi.setSystemTime(new Date("2026-07-02T23:30:00Z"));
+    try {
+      const result = await expenseModule.listExpenses({ q: "", category: "", page: 1, limit: 25 });
+
+      expect(result.expenses.map(({ id }) => id)).toEqual(expect.arrayContaining([
+        "expense-base", "expense-tomorrow", "expense-next-year",
+      ]));
+      expect(result.summary).toMatchObject({
+        monthCents: 3_000,
+        yearCents: 3_000,
+        yearCount: 1,
+        categoryBreakdown: [{ category: "Software", totalCents: 3_000 }],
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

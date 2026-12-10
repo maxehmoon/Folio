@@ -43,4 +43,21 @@ describe("InvoicePdfDocument", () => {
     expect(buffer.subarray(0, 5).toString()).toBe("%PDF-");
     expect(pageObjects.length).toBeGreaterThan(1);
   });
+
+  it("paginates long notes with payment instructions and embeds Japanese billing text", async () => {
+    const document = InvoicePdfDocument({
+      data: {
+        ...invoice,
+        lines: invoice.lines.slice(0, 1),
+        customer: { name: "山田太郎 Northwind", address: ["東京都千代田区"] },
+        notes: Array.from({ length: 120 }, (_, index) => `Note line ${index + 1}`).join("\n"),
+        paymentDetails: { lines: ["Use the invoice number as the reference."] },
+      },
+    });
+    const body = (await renderToBuffer(document)).toString("latin1");
+
+    expect(body.match(/\/Type \/Page\b/g)?.length).toBeGreaterThan(1);
+    expect(body).toMatch(/\/FontName \/[A-Z]{6}\+Geist-Regular\b/);
+    expect(body).toMatch(/\/FontName \/[A-Z]{6}\+NotoSansJP-Regular\b/);
+  });
 });

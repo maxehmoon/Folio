@@ -220,7 +220,13 @@ export async function updateDraftSeller(business: Business, invoiceId: string, e
   }
 }
 
-export async function issueInvoice(business: Business, invoiceId: string, expectedUpdatedAt?: string) {
+export class InvoiceIssueError extends FormSubmissionError {
+  constructor(message: string, readonly recovery: "review" | "edit") {
+    super(message);
+  }
+}
+
+export async function issueInvoice(business: Business, invoiceId: string, expectedUpdatedAt: string) {
   const invoice = await db
     .selectFrom("invoices")
     .select([
@@ -241,16 +247,20 @@ export async function issueInvoice(business: Business, invoiceId: string, expect
     .executeTakeFirst();
 
   if (!invoice || invoice.lifecycle !== "draft") {
-    throw new FormSubmissionError("Only a draft can be issued");
+    throw new InvoiceIssueError("Only a draft can be issued", "review");
   }
 
-  if (expectedUpdatedAt && invoice.updated_at !== expectedUpdatedAt) {
-    throw new FormSubmissionError("This invoice changed. Read it again before issuing.");
+  if (invoice.updated_at !== expectedUpdatedAt) {
+    throw new InvoiceIssueError("This invoice changed. Review it before issuing.", "review");
   }
 
   const issueDate = invoice.issue_date ?? todayInTimeZone(business.timezone);
   const dueDate =
     invoice.due_date ?? addPaymentTerms(issueDate, business.default_payment_terms_days);
+  if (dueDate < issueDate) {
+    throw new InvoiceIssueError("Due date cannot be before the issue date", "edit");
+  }
+
   let exchangeRate: InvoiceExchangeSnapshot;
   if (invoice.exchange_rate_source === "Manual") {
     if (
@@ -314,7 +324,7 @@ export async function issueInvoice(business: Business, invoiceId: string, expect
       .executeTakeFirst();
 
     if (Number(result.numUpdatedRows) !== 1) {
-      throw new FormSubmissionError("This invoice has already been issued");
+      throw new InvoiceIssueError("This invoice changed. Review it before issuing.", "review");
     }
   });
 }

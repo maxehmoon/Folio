@@ -7,7 +7,9 @@ const ENTRY_LABELS = {
 } as const;
 
 function csvCell(value: string | number | null): string {
-  let text = value === null ? "" : String(value);
+  if (typeof value === "number") return `"${(value / 100).toFixed(2)}"`;
+
+  let text = value ?? "";
   if (/^[=+\-@]/.test(text)) text = `'${text}`;
   return `"${text.replaceAll('"', '""')}"`;
 }
@@ -17,6 +19,7 @@ export function renderFinancialEntriesCsv(
   baseCurrency: string,
 ): string {
   const rows = entries
+    .toSorted((left, right) => left.date.localeCompare(right.date))
     .map((entry) => {
       const sign = entry.kind === "expense" ? -1 : 1;
       return [
@@ -25,17 +28,16 @@ export function renderFinancialEntriesCsv(
         entry.reference,
         entry.party,
         entry.description,
-        (sign * entry.amountCents / 100).toFixed(2),
+        sign * entry.amountCents,
         entry.currency,
         entry.baseConversion.status === "converted"
-          ? (sign * entry.baseConversion.amountCents / 100).toFixed(2)
-          : "",
+          ? sign * entry.baseConversion.amountCents
+          : null,
         baseCurrency,
         entry.rateDate,
         entry.rateSource,
       ];
-    })
-    .sort((left, right) => left[1]!.localeCompare(right[1]!));
+    });
 
   const csv = [
     [

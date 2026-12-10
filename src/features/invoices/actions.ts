@@ -12,6 +12,7 @@ import {
 import {
   createInvoice,
   deleteDraftInvoice,
+  InvoiceIssueError,
   issueInvoice,
   updateDraftSeller,
   updateInvoice,
@@ -86,10 +87,26 @@ export async function updateDraftSellerAction(formData: FormData) {
   redirect(`/invoices/${invoiceId}`);
 }
 
-export async function issueInvoiceAction(formData: FormData) {
+export type IssueInvoiceActionState = InvoiceActionState & {
+  recovery?: InvoiceIssueError["recovery"];
+};
+
+export async function issueInvoiceAction(
+  _state: IssueInvoiceActionState,
+  formData: FormData,
+): Promise<IssueInvoiceActionState> {
   const business = await requireBusiness();
-  const invoiceId = readId(formData, "invoiceId");
-  await issueInvoice(business, invoiceId);
+  let invoiceId: string;
+
+  try {
+    invoiceId = readId(formData, "invoiceId");
+    await issueInvoice(business, invoiceId, readId(formData, "expectedUpdatedAt"));
+  } catch (error) {
+    if (error instanceof InvoiceIssueError) {
+      return { error: error.message, recovery: error.recovery };
+    }
+    return actionError(error);
+  }
 
   revalidatePath("/invoices");
   revalidatePath(`/invoices/${invoiceId}`);

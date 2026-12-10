@@ -151,6 +151,19 @@ describe("invoice MCP tools", () => {
     expect(await database.db.selectFrom("invoice_lines").select("id").where("invoice_id", "=", draft.invoice.id).execute()).toEqual([]);
   });
 
+  it("rejects a due date before the default issue date without allocating an invoice number", async () => {
+    const f = await fixture();
+    const draft = await f.call("create_invoice", { ...f.input, issueDate: null, dueDate: "2000-01-01" }) as InvoiceDetail;
+    const reference = { invoiceId: draft.invoice.id, expectedUpdatedAt: draft.invoice.updated_at };
+
+    await expect(f.call("issue_invoice", { ...reference, confirm: true })).rejects.toMatchObject({
+      code: "INVALID_STATE",
+      message: "Due date cannot be before the issue date",
+    });
+    expect((await f.call("get_invoice", { invoiceId: draft.invoice.id }) as InvoiceDetail).invoice).toEqual(draft.invoice);
+    expect((await businesses.getBusinessByOwnerId(f.context.userId))!.next_invoice_number).toBe(1);
+  });
+
   it("refreshes draft seller details without accepting a stale timestamp", async () => {
     const f = await fixture();
     const draft = await f.create();

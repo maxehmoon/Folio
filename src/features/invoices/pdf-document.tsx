@@ -24,6 +24,8 @@ export interface InvoicePdfDocumentProps {
 }
 
 const GEIST_FAMILY = "Geist Sans";
+const NOTO_JP_FAMILY = "Noto Sans JP";
+const JAPANESE_TEXT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff00-\uffef]/u;
 const GEIST_REGULAR_PATH = join(
   process.cwd(),
   "node_modules",
@@ -48,6 +50,14 @@ if (!Font.getRegisteredFontFamilies().includes(GEIST_FAMILY)) {
       { src: GEIST_REGULAR_PATH, fontWeight: 400 },
       { src: GEIST_MEDIUM_PATH, fontWeight: 500 },
     ],
+  });
+}
+
+if (!Font.getRegisteredFontFamilies().includes(NOTO_JP_FAMILY)) {
+  Font.register({
+    family: NOTO_JP_FAMILY,
+    // Static Japanese face from Noto CJK Sans 2.004, distributed under OFL 1.1.
+    src: join(process.cwd(), "public/fonts/noto-sans-jp/NotoSansJP-Regular.otf"),
   });
 }
 
@@ -78,6 +88,9 @@ const styles = StyleSheet.create({
     letterSpacing: -0.15 * SCALE,
     paddingTop: INSET,
     paddingBottom: FOOTER_HEIGHT,
+  },
+  japanese: {
+    fontFamily: [GEIST_FAMILY, NOTO_JP_FAMILY],
   },
   medium: {
     fontWeight: 500,
@@ -316,6 +329,9 @@ export function InvoicePdfDocument({
   } =
     createInvoiceDocumentViewModel(data);
   const locale = data.locale;
+  const pageStyle = JAPANESE_TEXT.test(JSON.stringify(data))
+    ? [styles.page, styles.japanese]
+    : styles.page;
 
   return (
     <Document
@@ -325,7 +341,7 @@ export function InvoicePdfDocument({
       subject={`${labels.invoice} ${data.number}`}
       title={title}
     >
-      <Page size="A4" style={styles.page} wrap>
+      <Page size="A4" style={pageStyle} wrap>
         <View style={styles.header} wrap={false}>
           <View style={styles.headerTitle}>
             <Text style={styles.medium}>{title}</Text>
@@ -416,7 +432,7 @@ export function InvoicePdfDocument({
         </View>
 
         {data.notes || data.paymentDetails ? (
-          <View style={styles.supplemental} wrap={false}>
+          <View style={styles.supplemental}>
             {data.notes ? (
               <View
                 style={
