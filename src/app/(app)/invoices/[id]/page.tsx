@@ -94,7 +94,12 @@ export default async function InvoicePage({ params }: InvoicePageProps) {
                   Download PDF
                 </a>
               </Button>
-              <IssueInvoiceDialog action={issueInvoiceAction} invoiceId={invoice.id} />
+              <IssueInvoiceDialog
+                action={issueInvoiceAction}
+                expectedUpdatedAt={invoice.updated_at}
+                invoiceId={invoice.id}
+                key={invoice.updated_at}
+              />
             </>
           ) : (
             <>

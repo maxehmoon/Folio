@@ -283,6 +283,9 @@ describe("Folio REST API over plain HTTP", () => {
     expect(second.headers.get("x-row-count")).toBe("1");
     const contents = [await first.text(), await second.text()];
     expect(contents.every((page) => page.includes('"Type","Date"'))).toBe(true);
+    for (const page of contents) {
+      expect(page).toContain('"-12.50","GBP","-12.50","GBP"');
+    }
     expect(contents.join("\n")).toContain("'=First vendor");
   });
 

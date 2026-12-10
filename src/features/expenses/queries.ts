@@ -91,6 +91,7 @@ export async function listExpenses(
       .where("business_id", "=", business.id)
       .where("currency", "=", business.currency)
       .where("expense_date", ">=", yearStart)
+      .where("expense_date", "<=", today)
       .executeTakeFirst(),
     db
       .selectFrom("expenses")
@@ -99,6 +100,7 @@ export async function listExpenses(
       .where("business_id", "=", business.id)
       .where("currency", "=", business.currency)
       .where("expense_date", ">=", yearStart)
+      .where("expense_date", "<=", today)
       .groupBy("category")
       .orderBy("total_cents", "desc")
       .limit(5)
